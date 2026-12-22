@@ -11,11 +11,12 @@ type StatelessOptions = {
 	createOctokit: OctokitBuilder;
 };
 
-const hasAccessToken = (props: unknown): props is Pick<Props, "accessToken"> =>
+const hasLogin = (props: unknown): props is Props =>
 	typeof props === "object" &&
 	props !== null &&
-	"accessToken" in props &&
-	typeof props.accessToken === "string";
+	"login" in props &&
+	typeof props.login === "string" &&
+	props.login !== "";
 
 // Fresh server per request, no session id, no Durable Object rows.
 // GET and DELETE are 405: there is no session to stream to or end.
@@ -34,10 +35,10 @@ export const statelessMcpHandler = ({
 		}
 		const props = ctx.props;
 		const server = createMcpServerWithTools(() => {
-			if (!hasAccessToken(props)) {
+			if (!hasLogin(props)) {
 				throw new Error("OAuth props are not available; request is not authenticated.");
 			}
-			return createOctokit(props.accessToken);
+			return createOctokit(props, env);
 		}, instrumentServer);
 		// The SDK v1 server only fits the "legacy" handler; its v2 factory handler needs a migration (#252).
 		return createLegacyMcpHandler(server, { route, corsOptions })(request, env, ctx);

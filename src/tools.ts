@@ -30,7 +30,51 @@ import { registerSubIssueTools } from "./tools/sub-issues.js";
 // Output-shape convention: list tools render `# <Label>` + bullet-per-row;
 // detail tools render `# <Entity>` heading + bulleted metadata. See
 // docs/decisions/0003-tool-output-shape-list-vs-detail.md.
+// Fail-closed ALLOWLIST: only these tools are registered. Any other tool,
+// including ones added upstream later, is silently dropped.
+export const ALLOWED_TOOLS: ReadonlySet<string> = new Set([
+	// Read
+	"get_authenticated_user",
+	"search_repositories",
+	"get_repo",
+	"get_file_content",
+	"list_commits",
+	"list_branches",
+	// Issues
+	"search_issues",
+	"get_issue",
+	"list_issue_comments",
+	"create_issue",
+	"update_issue",
+	"add_comment",
+	// Labels
+	"list_labels",
+	"create_label",
+	"update_label",
+]);
+
+/* eslint-disable @typescript-eslint/consistent-type-assertions */
+const withAllowedToolsOnly = (server: McpServer): McpServer => {
+	const original = server.registerTool.bind(server) as (...args: unknown[]) => unknown;
+	(server as unknown as { registerTool: unknown }).registerTool = (
+		name: string,
+		...rest: unknown[]
+	) => {
+		if (!ALLOWED_TOOLS.has(name)) return undefined;
+		return original(name, ...rest);
+	};
+	return server;
+};
+/* eslint-enable @typescript-eslint/consistent-type-assertions */
+
+// Production entry point: every registration passes through the allowlist.
 export const registerTools = (server: McpServer, client: OctokitFactory): void => {
+	registerAllUpstreamTools(withAllowedToolsOnly(server), client);
+};
+
+// TEST ONLY: registers every upstream tool unfiltered, so the upstream input
+// schema tests keep running. Never call this from src/.
+export const registerAllUpstreamTools = (server: McpServer, client: OctokitFactory): void => {
 	registerRepoTools(server, client);
 	registerRepoConfigTools(server, client);
 	registerRepoDeployKeyTools(server, client);

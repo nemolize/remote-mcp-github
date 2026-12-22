@@ -3,8 +3,10 @@ import { env } from "cloudflare:workers";
 import { Hono } from "hono";
 import { Octokit } from "octokit";
 
+import { isAllowedUser } from "./allowlist";
+import { grantOptions } from "./grant";
 import { isLoopbackRedirect, renderInterstitial } from "./interstitial";
-import { fetchUpstreamAuthToken, getUpstreamAuthorizeUrl, type Props } from "./utils";
+import { fetchUpstreamAuthToken, getUpstreamAuthorizeUrl } from "./utils";
 import {
 	addApprovedClient,
 	bindStateToSession,
@@ -18,6 +20,10 @@ import {
 } from "./workers-oauth-utils";
 
 const app = new Hono<{ Bindings: Env & { OAUTH_PROVIDER: OAuthHelpers } }>();
+
+// Liveness check: 200 "ok", no data, no auth. Handled here because the OAuth
+// provider passes every non-API, non-OAuth path to the default handler.
+app.get("/healthz", (c) => c.text("ok"));
 
 app.get("/authorize", async (c) => {
 	const oauthReqInfo = await c.env.OAUTH_PROVIDER.parseAuthRequest(c.req.raw);
@@ -118,7 +124,7 @@ async function redirectToGithub(
 			location: getUpstreamAuthorizeUrl({
 				client_id: env.GITHUB_CLIENT_ID,
 				redirect_uri: new URL("/callback", request.url).href,
-				scope: "read:user repo delete_repo gist project notifications",
+				scope: "read:user repo",
 				state: stateToken,
 				upstream_url: "https://github.com/login/oauth/authorize",
 			}),
@@ -178,23 +184,19 @@ app.get("/callback", async (c) => {
 	// Fetch the user info from GitHub
 	const user = await new Octokit({ auth: accessToken }).rest.users.getAuthenticated();
 	const { login, name, email } = user.data;
+	// Only the GitHub logins in the ALLOWED_USERNAMES Worker variable may sign in.
+	if (!isAllowedUser(c.env.ALLOWED_USERNAMES, login)) {
+		return c.text("Forbidden: this GitHub account is not allowed on this server.", 403);
+	}
+
+	// Identity check done. Revoke only this sign-in's own user token (H-258): nothing
+	// long-lived is kept, and it stays far from GitHub's 10-tokens-per-app cap.
+	await revokeUserToken(c.env.GITHUB_CLIENT_ID, c.env.GITHUB_CLIENT_SECRET, accessToken);
 
 	// Return back to the MCP client a new token
-	const { redirectTo } = await c.env.OAUTH_PROVIDER.completeAuthorization({
-		metadata: {
-			label: name,
-		},
-		// This will be available on this.props inside MyMCP
-		props: {
-			accessToken,
-			email: email ?? "",
-			login,
-			name: name ?? "",
-		} satisfies Props,
-		request: oauthReqInfo,
-		scope: oauthReqInfo.scope,
-		userId: login,
-	});
+	const { redirectTo } = await c.env.OAUTH_PROVIDER.completeAuthorization(
+		grantOptions(oauthReqInfo, { login, name, email }),
+	);
 
 	// Loopback redirect targets get an interstitial instead of a bare 302 so a
 	// dead local listener still leaves the user a visible, copyable URL (#174).
@@ -213,5 +215,26 @@ app.get("/callback", async (c) => {
 		headers,
 	});
 });
+
+async function revokeUserToken(
+	clientId: string,
+	clientSecret: string,
+	accessToken: string,
+): Promise<void> {
+	try {
+		await fetch(`https://api.github.com/applications/${clientId}/token`, {
+			method: "DELETE",
+			headers: {
+				Accept: "application/vnd.github+json",
+				Authorization: `Basic ${btoa(`${clientId}:${clientSecret}`)}`,
+				"Content-Type": "application/json",
+				"User-Agent": "remote-mcp-github",
+			},
+			body: JSON.stringify({ access_token: accessToken }),
+		});
+	} catch (error: unknown) {
+		console.error("user token revoke failed (non-fatal):", error);
+	}
+}
 
 export { app as GitHubHandler };

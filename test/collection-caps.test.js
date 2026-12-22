@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { registerTools } from "../src/tools.js";
+import { registerAllUpstreamTools } from "../src/tools.js";
 import {
 	MAX_ASSIGNEES,
 	MAX_FILES_PER_COMMIT,
@@ -12,7 +12,7 @@ import {
 } from "../src/tools/common.js";
 
 const schemas = new Map();
-registerTools(
+registerAllUpstreamTools(
 	{ registerTool: (name, config) => schemas.set(name, z.object(config.inputSchema)) },
 	() => ({}),
 );

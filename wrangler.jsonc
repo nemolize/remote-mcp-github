@@ -5,7 +5,6 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "remote-mcp-github",
-	"account_id": "e1b70bd196c19cb376259b0c98ae7736",
 	"main": "src/index.ts",
 	"compatibility_date": "2025-12-17",
 	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
@@ -23,9 +22,20 @@
 	 *   GITHUB_CLIENT_ID
 	 *   GITHUB_CLIENT_SECRET
 	 *   COOKIE_ENCRYPTION_KEY
+	 * H-258, set with `wrangler secret put` (optional here; without them only
+	 * legacy grants that still carry a user token work):
+	 *   GITHUB_APP_ID
+	 *   GITHUB_APP_PRIVATE_KEY
 	 * Validated at deploy time and mapped into Worker bindings from process
 	 * env / .dev.vars in local dev.
 	 */
+	/**
+	 * Comma-separated GitHub logins allowed to sign in (lowercased, trimmed in
+	 * code). Missing or empty = only "legendaitrader" (never allow-all).
+	 */
+	"vars": {
+		"ALLOWED_USERNAMES": "legendaitrader,tbdengineer,btcyprus",
+	},
 	"secrets": {
 		"required": ["GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "COOKIE_ENCRYPTION_KEY"],
 	},
@@ -46,7 +56,7 @@
 	"kv_namespaces": [
 		{
 			"binding": "OAUTH_KV",
-			"id": "2af89bb4f35b428ab92d314d1423b69c",
+			"id": "74625364fb54414a8b0560f6049a91db",
 		},
 	],
 }

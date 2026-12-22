@@ -2,6 +2,7 @@ import { Octokit } from "octokit";
 
 import { buildOAuthProvider, MyMCP as ProductionMCP } from "../../src/index";
 import type { ServerInstrument } from "../../src/mcp/server";
+import type { Props } from "../../src/utils";
 import { FakeGitHubHandler } from "./fake-github-handler";
 
 const offlineOctokit = (): Octokit =>
@@ -23,8 +24,8 @@ type ToolRegistrar = (name: string, config: unknown, callback: ToolCallback) => 
 const handlerCalls = new Map<string, number>();
 const tokensSeen: string[] = [];
 
-const createOctokit = (accessToken: string): Octokit => {
-	tokensSeen.push(accessToken);
+const createOctokit = (props: Props): Octokit => {
+	tokensSeen.push(props.accessToken ?? "");
 	return offlineOctokit();
 };
 
@@ -60,8 +61,8 @@ class OfflineMCP extends ProductionMCP {
 		durableObjectsConstructed++;
 	}
 
-	protected override createOctokit(accessToken: string): Octokit {
-		return createOctokit(accessToken);
+	protected override createOctokit(props: Props): Octokit {
+		return createOctokit(props);
 	}
 }
 export { OfflineMCP as MyMCP };

@@ -23,12 +23,12 @@ export class MyMCP extends McpAgent<Env, Record<string, never>, Props> {
 			if (this.props == null) {
 				throw new Error("OAuth props are not available; agent is not authenticated.");
 			}
-			return this.createOctokit(this.props.accessToken);
+			return this.createOctokit(this.props, this.env);
 		});
 	}
 
-	protected createOctokit(accessToken: string): Octokit {
-		return createGitHubOctokit(accessToken);
+	protected createOctokit(props: Props, env: Env): Octokit {
+		return createGitHubOctokit(props, env);
 	}
 }
 
@@ -50,6 +50,9 @@ const isStreamableHttpOnSse = (request: Request): boolean => {
 		(request.method === "GET" && request.headers.has("mcp-protocol-version"))
 	);
 };
+
+export const ACCESS_TOKEN_TTL_SECONDS = 4 * 60 * 60;
+export const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
 
 type McpHooks = { instrumentServer?: ServerInstrument; createOctokit?: OctokitBuilder };
 
@@ -74,6 +77,9 @@ export const buildOAuthProvider = (
 		authorizeEndpoint: "/authorize",
 		clientRegistrationEndpoint: "/register",
 		defaultHandler,
+		// Sign-ins stay valid and renew silently (H-258): 4 h access tokens, 30 d refresh tokens.
+		accessTokenTTL: ACCESS_TOKEN_TTL_SECONDS,
+		refreshTokenTTL: REFRESH_TOKEN_TTL_SECONDS,
 		tokenEndpoint: "/token",
 	});
 };

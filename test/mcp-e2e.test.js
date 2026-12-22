@@ -2,12 +2,8 @@ import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
 import { MAX_MCP_MESSAGE_BYTES } from "../src/mcp/body-limit.js";
-import { MAX_BASE64_LENGTH } from "../src/tools/attachments.js";
-import {
-	MAX_FILES_PER_COMMIT,
-	MAX_REVIEW_COMMENTS,
-	MAX_TOOL_INPUT_ELEMENTS,
-} from "../src/tools/common.js";
+import { ALLOWED_TOOLS } from "../src/tools.js";
+import { MAX_TOOL_INPUT_ELEMENTS } from "../src/tools/common.js";
 import { makeMcpClient, parseMcpBody } from "./_fixtures/mcp-client.mjs";
 
 const randomBytes = (len) => {
@@ -127,120 +123,9 @@ describe("MCP transport E2E", () => {
 
 		const tools = await mcp.call("tools/list", {});
 		const names = (tools.tools ?? []).map((t) => t.name);
-		// Count floor catches "tools silently dropped from registration"; spot-checks
-		// catch "this specific tool stopped registering". The exact inventory lives
-		// in the README and would drift here on every new tool — don't enumerate.
-		expect(names.length, "tool count regressed").toBeGreaterThanOrEqual(27);
-		for (const required of [
-			"list_my_repos", // repos read
-			"create_repository", // repos write
-			"fork_repository", // repos write
-			"delete_repository", // repos write
-			"update_repository", // repo config write
-			"rename_repository", // repo config write
-			"archive_repository", // repo config write
-			"unarchive_repository", // repo config write
-			"sync_fork", // repo config write
-			"list_notifications", // notifications read
-			"get_notification_thread", // notifications read
-			"mark_notifications_read", // notifications write
-			"mark_thread_read", // notifications write
-			"set_thread_subscription", // notifications write
-			"list_deploy_keys", // repo deploy keys read
-			"add_deploy_key", // repo deploy keys write
-			"delete_deploy_key", // repo deploy keys write
-			"list_autolinks", // repo autolinks read
-			"get_autolink", // repo autolinks read
-			"create_autolink", // repo autolinks write
-			"delete_autolink", // repo autolinks write
-			"search_issues", // issues read
-			"add_comment", // issues write
-			"lock_conversation", // issues write (lifecycle)
-			"transfer_issue", // issues write (lifecycle)
-			"delete_issue", // issues write (lifecycle)
-			"develop_issue", // issues write (lifecycle)
-			"update_issue_comment", // issues write (comment edit)
-			"update_pr_review_comment", // pulls write (review comment edit)
-			"list_pr_review_thread_comments", // pulls read (thread comments discovery)
-			"list_branches", // branches
-			"commit_file", // files
-			"create_pull_request", // pulls
-			"mark_pull_request_ready_for_review", // pulls write (draft -> ready)
-			"request_copilot_review", // copilot write
-			"assign_copilot_to_issue", // copilot write
-			"list_sub_issues", // sub-issues read
-			"add_sub_issue", // sub-issues write
-			"remove_sub_issue", // sub-issues write
-			"reprioritize_sub_issue", // sub-issues write
-			"create_pending_pr_review", // pulls write (pending review lifecycle)
-			"add_comment_to_pending_pr_review", // pulls write (pending review lifecycle)
-			"submit_pending_pr_review", // pulls write (pending review lifecycle)
-			"delete_pending_pr_review", // pulls write (pending review lifecycle)
-			"search_code", // search
-			"search_users", // search
-			"search_orgs", // search
-			"search_pull_requests", // search
-			"list_workflow_runs", // actions
-			"list_actions_secrets", // actions admin read
-			"set_actions_secret", // actions admin write
-			"delete_actions_secret", // actions admin write
-			"list_codespaces_secrets", // repo secrets read
-			"set_codespaces_secret", // repo secrets write
-			"delete_codespaces_secret", // repo secrets write
-			"list_dependabot_secrets", // repo secrets read
-			"set_dependabot_secret", // repo secrets write
-			"delete_dependabot_secret", // repo secrets write
-			"list_actions_variables", // actions admin read
-			"get_actions_variable", // actions admin read
-			"set_actions_variable", // actions admin write
-			"delete_actions_variable", // actions admin write
-			"list_actions_caches", // actions admin read
-			"delete_actions_cache", // actions admin write
-			"enable_workflow", // actions admin write
-			"disable_workflow", // actions admin write
-			"get_secret_scanning_alert", // security scanning
-			"get_code_scanning_alert", // security scanning
-			"get_dependabot_alert", // security scanning
-			"list_gists", // gists read
-			"create_gist", // gists write
-			"update_gist", // gists write
-			"delete_gist", // gists write
-			"list_projects", // projects read
-			"get_project", // projects read
-			"list_project_items", // projects read
-			"list_project_fields", // projects read
-			"add_project_item", // projects write
-			"remove_project_item", // projects write
-			"update_project_item_field", // projects write
-			"create_project_draft_item", // projects write
-			"create_project", // projects write
-			"update_project", // projects write
-			"delete_project", // projects write
-			"copy_project", // projects write
-			"link_project_to_repository", // projects write
-			"unlink_project_from_repository", // projects write
-			"create_project_field", // projects write
-			"delete_project_field", // projects write
-			"archive_project_item", // projects write
-			"list_discussions", // discussions read
-			"list_discussion_categories", // discussions read
-			"get_discussion", // discussions read
-			"get_discussion_comments", // discussions read
-			"create_label", // labels write (definition CRUD)
-			"clone_labels", // labels write (cross-repo clone)
-			"upload_attachment", // attachments write
-			"get_workflow_run_usage", // actions read
-			"delete_workflow_run_logs", // actions write
-			"download_workflow_run_artifact", // actions read
-			"list_release_assets", // release assets read
-			"upload_release_asset", // release assets write
-			"download_release_asset", // release assets read
-			"list_repo_rulesets", // rulesets read
-			"get_repo_ruleset", // rulesets read
-			"check_branch_rules", // rulesets read
-		]) {
-			expect(names, `tools/list missing ${required}`).toContain(required);
-		}
+		// Fail-closed allowlist: the registered set (minus the fixture's `_test_*`
+		// helpers) must equal ALLOWED_TOOLS exactly.
+		expect(names.filter((n) => !n.startsWith("_test_")).sort()).toEqual([...ALLOWED_TOOLS].sort());
 	});
 });
 
@@ -361,51 +246,23 @@ describe("MCP input bounds over the transport", () => {
 		expect(body.id).toBe(99);
 	});
 
-	it("lets the largest supported payloads reach their handlers", async () => {
+	it("rejects tools outside the allowlist without running a handler", async () => {
 		const { callTool, handlerCalls } = await connect();
-		const commit = await callTool("commit_files", {
-			owner: "o",
-			repo: "r",
-			branch: "main",
-			message: "m",
-			files: Array.from({ length: MAX_FILES_PER_COMMIT }, (_, i) => ({
-				path: `f${i}.txt`,
-				content: "x",
-				encoding: "utf-8",
-				mode: "100644",
-			})),
-		});
-		const upload = await callTool("upload_attachment", {
-			owner: "o",
-			repo: "r",
-			filename: "a.png",
-			content_base64: "A".repeat(MAX_BASE64_LENGTH),
-		});
-		const review = await callTool("create_pr_review", {
-			owner: "o",
-			repo: "r",
-			pull_number: 1,
-			event: "COMMENT",
-			body: "b",
-			comments: Array.from({ length: MAX_REVIEW_COMMENTS }, (_, i) => ({
-				path: `f${i}.ts`,
-				body: "b",
-				line: 2,
-				side: "RIGHT",
-				start_line: 1,
-				start_side: "RIGHT",
-			})),
-		});
-		for (const result of [commit, upload, review]) {
-			expect(result.content[0].text).toContain("offline test stub");
+		for (const name of [
+			"commit_files",
+			"upload_attachment",
+			"create_pr_review",
+			"delete_repository",
+			"merge_pull_request",
+			"set_actions_secret",
+		]) {
+			const result = await callTool(name, {});
+			expect(result.content[0].text, name).toMatch(/not found/i);
 		}
-		expect(await handlerCalls()).toMatchObject({
-			commit_files: 1,
-			upload_attachment: 1,
-			create_pr_review: 1,
-		});
-		const tokens = await callTool("_test_octokit_tokens", {});
-		expect(JSON.parse(tokens.content[0].text)).toContain("fake-github-token");
+		const calls = await handlerCalls();
+		for (const name of ["commit_files", "upload_attachment", "create_pr_review"]) {
+			expect(calls[name] ?? 0, name).toBe(0);
+		}
 	});
 });
 
@@ -427,7 +284,7 @@ describe("Durable Object usage per connection", () => {
 		const before = await constructed();
 		const { init, tools } = await initializeAndListTools(path);
 		expect(init.serverInfo?.name).toBe("remote-mcp-github");
-		expect(tools.tools.length).toBeGreaterThanOrEqual(27);
+		expect(tools.tools.filter((t) => !t.name.startsWith("_test_")).length).toBe(ALLOWED_TOOLS.size);
 		expect(await constructed()).toBe(before);
 	});
 

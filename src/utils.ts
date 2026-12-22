@@ -143,5 +143,6 @@ export type Props = {
 	login: string;
 	name: string;
 	email: string;
-	accessToken: string;
+	/** Legacy grants only. New sign-ins no longer store the GitHub OAuth token (H-258). */
+	accessToken?: string;
 };

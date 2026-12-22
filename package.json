@@ -25,6 +25,7 @@
 		"@modelcontextprotocol/sdk": "^1.32.1",
 		"@modelcontextprotocol/server": "2.4.0",
 		"@noble/hashes": "^2.2.0",
+		"@octokit/auth-app": "^8.2.0",
 		"agents": "^0.34.0",
 		"hono": "^4.13.13",
 		"just-pick": "^4.2.0",

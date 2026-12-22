@@ -1,7 +1,7 @@
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { Hono } from "hono";
 
-import type { Props } from "../../src/utils";
+import { grantOptions } from "../../src/grant";
 
 // Drop-in replacement for the production GitHubHandler that auto-grants the
 // authorization request without redirecting through GitHub. Production code
@@ -14,19 +14,9 @@ const app = new Hono<{ Bindings: Env & { OAUTH_PROVIDER: OAuthHelpers } }>();
 
 app.get("/authorize", async (c) => {
 	const oauthReqInfo = await c.env.OAUTH_PROVIDER.parseAuthRequest(c.req.raw);
-	const props: Props = {
-		accessToken: "fake-github-token",
-		email: "test@example.com",
-		login: "testuser",
-		name: "Test User",
-	};
-	const { redirectTo } = await c.env.OAUTH_PROVIDER.completeAuthorization({
-		metadata: { label: "test user" },
-		props,
-		request: oauthReqInfo,
-		scope: oauthReqInfo.scope,
-		userId: "testuser",
-	});
+	const { redirectTo } = await c.env.OAUTH_PROVIDER.completeAuthorization(
+		grantOptions(oauthReqInfo, { login: "testuser", name: "Test User", email: "test@example.com" }),
+	);
 	return c.redirect(redirectTo);
 });
 
